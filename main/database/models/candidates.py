@@ -153,33 +153,17 @@ class Candidate(Base):
             'constituency': self.constituency.json() if self.constituency else None,
         }
     
-class CandidateForm(Form):
-    ds_id = SelectField('Candidate Type', [validators.DataRequired()])
-
-    def __init__(self, *args, **kwargs):
-        super(CandidateForm, self).__init__(*args, **kwargs)
-        assurances = [
-            (assurance.candidate_type, f"{assurance.candidate_type}")
-            for assurance in db.session.query(Candidate).distinct(Candidate.candidate_type)
-        ]
-        assurances.insert(0, ("",""))
-        self.ds_id.choices = assurances
-
-    def validate(self):
-        return super(CandidateForm, self).validate()
-
-    def populate_obj(self, obj):
-        super(CandidateForm, self).populate_obj(obj)
-
 def create_form(candidate_type):
     class CandidatesForm(Form):
         ds_id = SelectField('Ward', [validators.DataRequired()])
 
         def __init__(self, *args, **kwargs):
             super(CandidatesForm, self).__init__(*args, **kwargs)
+            retrieve_query = f"SELECT * FROM candidates WHERE candidate_type = '{candidate_type}'"
+            result = db.session.execute(retrieve_query) 
             assurances = [
-                (assurance.ward.id, f"{assurance.ward.name} - {assurance.ward.code}")
-                for assurance in db.session.query(Candidate).filter(Candidate.candidate_type == candidate_type).all()
+                (assurance["county_code"], f'{assurance["county_code"]} - {assurance["county_name"]}')
+                for assurance in result
             ]
             assurances.insert(0, ("",""))
             self.ds_id.choices = assurances
@@ -192,50 +176,17 @@ def create_form(candidate_type):
     return CandidatesForm()
 
 def get_data():
-    distinct_types = db.session.query(Candidate).with_entities(Candidate.candidate_type).distinct().all()
+    distinct_types_query = """
+        SELECT DISTINCT candidate_type FROM candidates
+    """
+    distinct_types_result = db.session.execute(distinct_types_query)
+
     data = []
-    for distinct_type in distinct_types:
-        candidate_type = distinct_type[0]
+    for row in distinct_types_result:
+        candidate_type = row[0]
         form = create_form(candidate_type)
         data.append({
-            'form':form,
-            'candidate_type':candidate_type
+            'form': form,
+            'candidate_type': candidate_type
         })
     return data
-    
-class WardForm(Form):
-    ds_id = SelectField('Local Authority', [validators.DataRequired()])
-
-    def __init__(self, *args, **kwargs):
-        super(WardForm, self).__init__(*args, **kwargs)
-        assurances = [
-            (assurance.ward.id, f"{assurance.ward.name} - {assurance.ward.code}")
-            for assurance in db.session.query(Candidate).distinct(Candidate.ward_id)
-        ]
-        assurances.insert(0, ("",""))
-        self.ds_id.choices = assurances
-
-    def validate(self):
-        return super(WardForm, self).validate()
-
-    def populate_obj(self, obj):
-        super(WardForm, self).populate_obj(obj)
-
-
-class ConstituencyForm(Form):
-    ds_id = SelectField('Constituency Name', [validators.DataRequired()])
-
-    def __init__(self, *args, **kwargs):
-        super(ConstituencyForm, self).__init__(*args, **kwargs)
-        assurances = [
-            (assurance.constituency.id, assurance.constituency.name)
-            for assurance in Candidate.query.distinct(Candidate.constituency_id)
-        ]
-        assurances.insert(0, ("",""))
-        self.ds_id.choices = assurances
-
-    def validate(self):
-        return super(CandidateForm, self).validate()
-
-    def populate_obj(self, obj):
-        super(CandidateForm, self).populate_obj(obj)
