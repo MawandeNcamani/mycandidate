@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mycandidate-web
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_ENV=development
+      - DATABASE_URL=postgresql://mycandidate:mycandidate_dev@db:5432/mycandidate_dev
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=${SECRET_KEY:-dev-secret-key-change-in-production}
+    depends_on:
+      - db
+      - redis
+    networks:
+      - mycandidate-network
+    restart: unless-stopped
+    volumes:
+      # Mount for development (optional - remove in production)
+      - ./main:/app/main:ro
+
+  db:
+    image: postgres:12-alpine
+    container_name: mycandidate-db
+    environment:
+      - POSTGRES_USER=mycandidate
+      - POSTGRES_PASSWORD=mycandidate_dev
+      - POSTGRES_DB=mycandidate_dev
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - mycandidate-network
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mycandidate"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: mycandidate-redis
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    networks:
+      - mycandidate-network
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  mycandidate-network:
+    driver: bridge
